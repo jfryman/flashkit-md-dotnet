@@ -44,6 +44,13 @@ zero IL2xxx warnings.
   needs the MTP runner: `"test": {"runner": "Microsoft.Testing.Platform"}` in global.json,
   `dotnet test --solution flashkit-md.sln`, and dropping Test.Sdk/runner.visualstudio/coverlet.collector.
 - Keep System.IO.Hashing and System.IO.Ports on the same servicing version.
+- **Vulnerable transitive packages fail the build**: CI builds with `-warnaserror`, so a NuGet audit
+  warning (NU1903) on a transitive package is an error. Fix by listing the patched version in
+  `Directory.Packages.props`; `CentralPackageTransitivePinningEnabled` makes that override the
+  transitive one. First used 2026-12-19 for System.Text.Json 11.0.1 (via Terminal.Gui 2.6.0; #45).
+  Drop the pin once Terminal.Gui depends on a patched version.
+- Self-contained publishes bundle the .NET 10 runtime pack the SDK knows: bump the SDK (global.json) to
+  pick up runtime security fixes (SDK 11.0.101 -> runtime 10.0.16, v1.12.2).
 
 ## Changelog and release
 

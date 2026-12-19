@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+IMPROVEMENTS:
+
+ * build: System.IO.Hashing 11.0.1, on the same servicing version as
+   System.IO.Ports.
+
 ## 1.12.2 (December 19, 2026)
 
 IMPROVEMENTS:
