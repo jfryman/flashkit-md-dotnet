@@ -5,6 +5,9 @@
        mismatched versions (the Avalonia packages must move in lockstep). -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets a PackageVersion below override a transitive dependency's
+         version (used to lift vulnerable transitive packages). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +19,9 @@
     <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
     <PackageVersion Include="System.IO.Ports" Version="10.0.14" />
     <PackageVersion Include="Terminal.Gui" Version="2.6.0" />
+    <!-- Transitive via Terminal.Gui 2.6.0 (Microsoft.Extensions.Configuration.Json
+         11.0.0); 11.0.0 has GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89. -->
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
 
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
