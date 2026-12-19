@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.2 (December 19, 2026)
 
 IMPROVEMENTS:
 
@@ -9,6 +9,13 @@ IMPROVEMENTS:
    notarized (App Store Connect API key) and stapled, and the release
    fails unless Gatekeeper accepts them. Signing secrets now live in a
    `release` environment limited to `v*` tags.
+ * docs: the README no longer tells macOS users to right-click → Open or
+   clear the quarantine flag with `xattr`; releases are Developer ID
+   signed and notarized, and the DMG is the recommended download.
+ * release: builds use .NET SDK 11.0.101, which bundles the patched .NET 10
+   runtime, plus Terminal.Gui 2.6.0 and System.IO.Ports 11.0.1.
+   System.Text.Json is pinned to 11.0.1 (GHSA-jhxf-6qff-p2jg,
+   GHSA-mr7c-36pq-2g89).
 
 ## 1.12.1 (November 23, 2026)
 
