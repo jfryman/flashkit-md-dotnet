@@ -25,19 +25,19 @@ self-contained — no .NET runtime or other dependencies to install.
 
 ### macOS
 
-Download `FlashKit-MD.app-vX.Y.Z-osx-arm64.zip` (Apple Silicon) or
-`...-osx-x64.zip` (Intel), unzip, and drag `FlashKit MD.app` to
-Applications. If macOS reports the app as damaged or from an unidentified
-developer on first launch, right-click → Open, or clear the download
-quarantine:
+Download `FlashKit-MD-vX.Y.Z-osx-arm64.dmg` (Apple Silicon) or
+`FlashKit-MD-vX.Y.Z-osx-x64.dmg` (Intel), open it, and drag
+`FlashKit MD.app` to Applications. (`FlashKit-MD.app-vX.Y.Z-osx-{arm64,x64}.zip`
+holds the same app, if you prefer a zip.)
 
-```
-xattr -dr com.apple.quarantine "/Applications/FlashKit MD.app"
-```
+macOS builds are signed with an Apple Developer ID and notarized by Apple,
+with the notarization ticket stapled to the app and the DMG, so they open
+without Gatekeeper warnings and need no workarounds.
 
 The CLI ships in `flashkit-md-vX.Y.Z-osx-{arm64,x64}.tar.gz` alongside a
-bare GUI binary; the same quarantine note applies
-(`xattr -d com.apple.quarantine ./flashkit-md`).
+bare GUI binary. These binaries are signed and notarized as well; a bare
+binary can't carry a stapled ticket, so macOS checks it online the first
+time it runs.
 
 ### Linux
 
