@@ -49,7 +49,8 @@ zero IL2xxx warnings.
 
 HashiCorp style, `## Unreleased` gets entries with each user-visible change. Release: rename
 Unreleased to `## X.Y.Z (Month D, YYYY)`, commit, tag `vX.Y.Z`. The workflow fails if the section is
-missing. Signing/notarization secrets: `docs/RELEASING.md`. Flatpak metainfo `<releases>` is generated,
+missing. Signing/notarization secrets (environment `release`, tags `v*`; notarization by a
+Developer-role ASC API key; signed+notarized+stapled DMG per arch, spctl-gated): `docs/RELEASING.md`. Flatpak metainfo `<releases>` is generated,
 never hand-edited.
 
 Related: [../testing/summary.md](../testing/summary.md), [../plans/backlog.md](../plans/backlog.md).

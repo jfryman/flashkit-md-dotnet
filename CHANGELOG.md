@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+IMPROVEMENTS:
+
+ * release: macOS builds also ship as a `.dmg` per architecture. With the
+   signing secrets set, the app and the DMG are Developer ID signed,
+   notarized (App Store Connect API key) and stapled, and the release
+   fails unless Gatekeeper accepts them. Signing secrets now live in a
+   `release` environment limited to `v*` tags.
+
 ## 1.12.1 (November 23, 2026)
 
 IMPROVEMENTS:

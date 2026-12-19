@@ -2,7 +2,7 @@
 
 The release workflow (`.github/workflows/release.yml`) builds, signs, and
 publishes every artifact when a `vX.Y.Z` tag is pushed. Signing is driven
-entirely by repository secrets — **every signing step degrades gracefully
+entirely by secrets in the `release` environment — **every signing step degrades gracefully
 when its secrets are absent**, so releases always succeed; they just ship
 with weaker trust:
 
@@ -17,27 +17,37 @@ with weaker trust:
 
 Requires a paid Apple Developer Program membership.
 
-1. In Xcode or developer.apple.com, create a **Developer ID Application**
-   certificate and export it (with private key) as a `.p12`.
-2. Create an **app-specific password** for your Apple ID at
-   appleid.apple.com (notarytool cannot use your real password).
-3. Find your **Team ID** on the developer.apple.com membership page.
+1. The Account Holder creates a **Developer ID Application (G2)**
+   certificate at developer.apple.com (the App Store Connect API cannot:
+   it answers 403 "can only be performed by the Account Holder") and
+   exports it with its private key as a `.p12`.
+2. In App Store Connect → Users and Access → Integrations → Team Keys,
+   create an API key with the **Developer** role, used only for
+   notarization. Never use an Admin key or an Apple ID here: this repo
+   is public.
 
-Repository secrets:
+The secrets live in the **`release` environment** (Settings →
+Environments), whose deployment rule allows tags `v*` only, so branch
+pushes and pull requests never see them:
 
 | Secret | Value |
 | --- | --- |
 | `MACOS_CERT_P12_BASE64` | `base64 < certificate.p12` |
 | `MACOS_CERT_PASSWORD` | the `.p12` export password |
-| `APPLE_ID` | Apple ID email of the account |
-| `APPLE_TEAM_ID` | 10-character team ID |
-| `APPLE_APP_PASSWORD` | the app-specific password |
+| `APPLE_NOTARY_KEY_P8` | contents of `AuthKey_<id>.p8` |
+| `APPLE_NOTARY_KEY_ID` | the key ID |
+| `APPLE_NOTARY_ISSUER_ID` | the issuer ID shown above the keys list |
 
 The workflow signs the CLI binaries and `.app` bundles with the hardened
 runtime and the entitlements in `packaging/macos/entitlements.plist`
-(the .NET JIT needs them), then submits to Apple notarization and staples
-the tickets to the `.app` bundles. Bare CLI binaries cannot carry a
+(the .NET JIT needs them), notarizes them and staples the `.app`
+bundles. It then builds `FlashKit-MD-<tag>-<rid>.dmg` (app plus an
+Applications link), signs, notarizes and staples the DMG, and fails the
+release unless `stapler validate` and `spctl` accept both the app and the
+DMG (`source=Notarized Developer ID`). Bare CLI binaries cannot carry a
 stapled ticket — Gatekeeper verifies them online, which is normal.
+
+Without the secrets the DMG is still built, ad-hoc signed inside.
 
 ## Windows: Authenticode
 

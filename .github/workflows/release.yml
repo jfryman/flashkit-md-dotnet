@@ -14,6 +14,9 @@ jobs:
     # cross-publish the other RIDs; Windows binaries are Authenticode-
     # signed with osslsigncode.
     runs-on: macos-latest
+    # Signing secrets are environment secrets of "release", whose deployment rule
+    # allows tags v* only: branch pushes and pull requests never see them.
+    environment: release
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -61,28 +64,92 @@ jobs:
             codesign --verify "artifacts/$rid/FlashKit MD.app"
           done
       - name: Notarize and staple macOS artifacts
-        # Needs the Developer ID signing above plus notarization secrets.
-        # The .app bundles get stapled tickets (offline Gatekeeper pass);
-        # bare CLI binaries cannot be stapled, but notarizing them lets
-        # Gatekeeper verify them online.
+        # Needs the Developer ID signing above plus an App Store Connect API
+        # key with the Developer role (notarization only; never an Admin key
+        # or an Apple ID in this public repo). The .app bundles get stapled
+        # tickets (offline Gatekeeper pass); bare CLI binaries cannot be
+        # stapled, but notarizing them lets Gatekeeper verify them online.
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
         run: |
-          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$APPLE_ID" ]; then
+          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$APPLE_NOTARY_KEY_P8" ]; then
             echo "notarization secrets not set — skipping (first launch will need right-click → Open)"
             exit 0
           fi
+          key="$RUNNER_TEMP/notary.p8"
+          printf '%s\n' "$APPLE_NOTARY_KEY_P8" > "$key"
+          notarize() {
+            xcrun notarytool submit "$1" --wait --timeout 30m \
+              --key "$key" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER_ID" \
+              --output-format json | tee /tmp/notary.json
+            id=$(plutil -extract id raw /tmp/notary.json)
+            if [ "$(plutil -extract status raw /tmp/notary.json)" != Accepted ]; then
+              xcrun notarytool log "$id" --key "$key" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER_ID"
+              rm -f "$key"; exit 1
+            fi
+          }
           for rid in osx-x64 osx-arm64; do
             ditto -c -k --keepParent "artifacts/$rid/FlashKit MD.app" "/tmp/notarize-app-$rid.zip"
-            xcrun notarytool submit "/tmp/notarize-app-$rid.zip" --wait \
-              --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+            notarize "/tmp/notarize-app-$rid.zip"
             xcrun stapler staple "artifacts/$rid/FlashKit MD.app"
             zip -j "/tmp/notarize-cli-$rid.zip" "artifacts/$rid/flashkit-md" "artifacts/$rid/flashkit-md-gui" "artifacts/$rid/flashkit-md-tui"
-            xcrun notarytool submit "/tmp/notarize-cli-$rid.zip" --wait \
-              --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+            notarize "/tmp/notarize-cli-$rid.zip"
+          done
+          rm -f "$key"
+      - name: Build macOS DMGs
+        # One drag-to-Applications disk image per arch, built from the
+        # (stapled, when notarized) app. With the Developer ID certificate the
+        # image itself is signed, notarized and stapled too, so it opens
+        # cleanly offline.
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          APPLE_NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          mkdir -p dist
+          for rid in osx-x64 osx-arm64; do
+            stage="$RUNNER_TEMP/dmg-$rid"
+            rm -rf "$stage" && mkdir -p "$stage"
+            ditto "artifacts/$rid/FlashKit MD.app" "$stage/FlashKit MD.app"
+            ln -s /Applications "$stage/Applications"
+            dmg="dist/FlashKit-MD-$GITHUB_REF_NAME-$rid.dmg"
+            hdiutil create -volname "FlashKit MD" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
+            if [ -n "$MACOS_CERT_P12_BASE64" ]; then
+              identity=$(security find-identity -v -p codesigning build.keychain | awk 'NR==1 {print $2}')
+              codesign --force --timestamp -s "$identity" "$dmg"
+              codesign --verify --verbose=2 "$dmg"
+            fi
+            if [ -n "$MACOS_CERT_P12_BASE64" ] && [ -n "$APPLE_NOTARY_KEY_P8" ]; then
+              key="$RUNNER_TEMP/notary.p8"
+              printf '%s\n' "$APPLE_NOTARY_KEY_P8" > "$key"
+              xcrun notarytool submit "$dmg" --wait --timeout 30m \
+                --key "$key" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER_ID" \
+                --output-format json | tee /tmp/notary.json
+              rm -f "$key"
+              [ "$(plutil -extract status raw /tmp/notary.json)" = Accepted ] || { echo "DMG notarization not accepted"; exit 1; }
+              xcrun stapler staple "$dmg"
+            fi
+          done
+      - name: Verify Gatekeeper (spctl)
+        # Fails the release if a notarized build does not pass Gatekeeper.
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          APPLE_NOTARY_KEY_P8: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+        run: |
+          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$APPLE_NOTARY_KEY_P8" ]; then
+            echo "not notarized: nothing to verify"; exit 0
+          fi
+          for rid in osx-x64 osx-arm64; do
+            app="artifacts/$rid/FlashKit MD.app"
+            dmg="dist/FlashKit-MD-$GITHUB_REF_NAME-$rid.dmg"
+            xcrun stapler validate "$app"
+            spctl -a -vv "$app" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID"
+            xcrun stapler validate "$dmg"
+            spctl -a -vv -t open --context context:primary-signature "$dmg" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID"
           done
       - name: Sign Windows binaries (Authenticode)
         env:
@@ -105,7 +172,6 @@ jobs:
           rm /tmp/win.pfx
       - name: Package
         run: |
-          mkdir -p dist
           for rid in linux-x64 linux-arm64 osx-x64 osx-arm64; do
             tar -C "artifacts/$rid" -czf "dist/flashkit-md-$GITHUB_REF_NAME-$rid.tar.gz" flashkit-md flashkit-md-gui flashkit-md-tui
           done
