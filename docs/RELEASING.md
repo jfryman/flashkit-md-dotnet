@@ -75,3 +75,10 @@ build runs on every push to main (CI `flatpak` job) so manifest breakage
 is caught before release day. Submitting the app to Flathub is a separate
 manual process (a PR to flathub/flathub referencing this manifest); the
 manifest and AppStream metainfo are written to be Flathub-ready.
+
+## Test releases
+
+A tag with a suffix (`v1.2.3-rc1`) runs the same workflow, including signing,
+notarization and the Gatekeeper gate, but publishes a GitHub **pre-release**
+(never "Latest") whose notes come from `## Unreleased`. Delete the tag and
+pre-release once checked.
