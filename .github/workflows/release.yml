@@ -183,19 +183,25 @@ jobs:
       - name: Extract release notes from CHANGELOG.md
         run: |
           version="${GITHUB_REF_NAME#v}"
-          awk -v ver="$version" '
-            $0 ~ "^## "ver" " {found=1; next}
+          # Pre-release tags (v1.2.3-rc1) take their notes from "## Unreleased".
+          heading="$version"
+          case "$version" in *-*) heading=Unreleased ;; esac
+          awk -v ver="$heading" '
+            $0 ~ "^## "ver"( |$)" {found=1; next}
             /^## / && found {exit}
             found {print}
           ' CHANGELOG.md > release-notes.md
           if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "CHANGELOG.md has no section for $version — add one before tagging"
+            echo "CHANGELOG.md has no section for $heading — add one before tagging"
             exit 1
           fi
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+        run: |
+          # A tag with a "-" (v1.2.3-rc1) is a GitHub pre-release, never "Latest".
+          pre=(); case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file release-notes.md "${pre[@]}"
 
   flatpak:
     # Flatpak tooling is Linux-only, so this runs after the release
